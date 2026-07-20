@@ -136,7 +136,7 @@ export function PendingTransfers({
           </div>
           {loading && <SkeletonRows />}
           {!loading && packets.length > 0 &&
-            packets.map((p) => <PacketRow key={p.seq} packet={p} onRelay={onRelay} />)}
+            packets.map((p) => <PacketRow key={p.key ?? p.seq} packet={p} onRelay={onRelay} />)}
           {!loading && packets.length === 0 && <EmptyState />}
         </div>
       </div>

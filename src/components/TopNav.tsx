@@ -3,10 +3,22 @@ import { OrbitLogo } from './OrbitLogo'
 interface TopNavProps {
   connected: boolean
   connecting: boolean
+  installNeeded?: boolean
+  address?: string
+  blockHeight?: string
   onConnect: () => void
+  onDisconnect?: () => void
 }
 
-export function TopNav({ connected, connecting, onConnect }: TopNavProps) {
+export function TopNav({
+  connected,
+  connecting,
+  installNeeded = false,
+  address,
+  blockHeight,
+  onConnect,
+  onDisconnect,
+}: TopNavProps) {
   return (
     <div className="topnav">
       <div className="brand">
@@ -19,17 +31,22 @@ export function TopNav({ connected, connecting, onConnect }: TopNavProps) {
       <div className="spacer" />
       <div className="net-pill">
         <span className="dot dot-green dot-glow" />
-        MAINNET · 3 CHAINS · BLOCK <span className="block">21,884,102</span>
+        MAINNET · 3 CHAINS · BLOCK <span className="block">{blockHeight ?? '—'}</span>
       </div>
       {connected ? (
-        <div className="wallet-chip">
+        <div
+          className="wallet-chip"
+          onClick={onDisconnect}
+          title="disconnect"
+          style={{ cursor: onDisconnect ? 'pointer' : undefined }}
+        >
           <span className="dot dot-green" />
-          cosmos1qy3…x8f2
+          {address ?? '—'}
           <span className="provider">KEPLR</span>
         </div>
       ) : (
         <button className="btn-connect" onClick={onConnect}>
-          {connecting ? 'CONNECTING…' : 'CONNECT KEPLR'}
+          {connecting ? 'CONNECTING…' : installNeeded ? 'INSTALL KEPLR' : 'CONNECT KEPLR'}
         </button>
       )}
     </div>

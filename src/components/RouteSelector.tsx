@@ -1,5 +1,5 @@
 import type { ChangeEvent } from 'react'
-import { CHAINS, chainById, channelFor } from '../data'
+import { CHAINS, channelFor } from '../data'
 import type { Chain } from '../types'
 
 interface RouteSelectorProps {
@@ -7,6 +7,8 @@ interface RouteSelectorProps {
   dst: string
   onSrcChange: (id: string) => void
   onDstChange: (id: string) => void
+  /** display chains with live RPC health; falls back to the static list */
+  chains?: Chain[]
 }
 
 function rpcColor(chain: Chain): string {
@@ -16,11 +18,12 @@ function rpcColor(chain: Chain): string {
 interface ChainPickerProps {
   label: string
   value: string
+  chains: Chain[]
   onChange: (id: string) => void
 }
 
-function ChainPicker({ label, value, onChange }: ChainPickerProps) {
-  const chain = chainById(value)
+function ChainPicker({ label, value, chains, onChange }: ChainPickerProps) {
+  const chain = chains.find((c) => c.id === value) ?? chains[0]
   const handleChange = (e: ChangeEvent<HTMLSelectElement>) => onChange(e.target.value)
   return (
     <div className="chain-picker">
@@ -30,7 +33,7 @@ function ChainPicker({ label, value, onChange }: ChainPickerProps) {
       <div className="chain-field">
         <label className="field-label">{label}</label>
         <select className="select" value={value} onChange={handleChange}>
-          {CHAINS.map((c) => (
+          {chains.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name} · {c.id}
             </option>
@@ -59,23 +62,22 @@ function RpcRow({ label, chain }: RpcRowProps) {
   )
 }
 
-export function RouteSelector({ src, dst, onSrcChange, onDstChange }: RouteSelectorProps) {
-  const srcChain = chainById(src)
-  const dstChain = chainById(dst)
+export function RouteSelector({ src, dst, onSrcChange, onDstChange, chains = CHAINS }: RouteSelectorProps) {
+  const byId = (id: string) => chains.find((c) => c.id === id) ?? chains[0]
   return (
     <div className="route-row">
       <div className="panel route-card">
-        <ChainPicker label="SOURCE CHAIN" value={src} onChange={onSrcChange} />
+        <ChainPicker label="SOURCE CHAIN" value={src} chains={chains} onChange={onSrcChange} />
         <span className="route-arrow">→</span>
-        <ChainPicker label="DESTINATION CHAIN" value={dst} onChange={onDstChange} />
+        <ChainPicker label="DESTINATION CHAIN" value={dst} chains={chains} onChange={onDstChange} />
       </div>
       <div className="panel route-info">
         <div className="info-row">
           <span className="info-label">CHANNEL</span>
           <span className="info-value">{channelFor(src, dst) ?? 'no direct channel'}</span>
         </div>
-        <RpcRow label="SRC RPC" chain={srcChain} />
-        <RpcRow label="DST RPC" chain={dstChain} />
+        <RpcRow label="SRC RPC" chain={byId(src)} />
+        <RpcRow label="DST RPC" chain={byId(dst)} />
       </div>
     </div>
   )

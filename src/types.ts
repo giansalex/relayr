@@ -15,6 +15,8 @@ export type PacketStatus = 'pending' | 'stuck' | 'timeout'
 export type StatusFilter = 'all' | PacketStatus
 
 export interface Packet {
+  /** globally unique row key (`seq` alone can collide across channels) */
+  key?: string
   seq: string
   src: string
   dst: string
@@ -24,8 +26,6 @@ export interface Packet {
   denom: string
   status: PacketStatus
   age: string
-  /** demo flag: this packet's relay always fails with an out-of-gas error */
-  fails?: boolean
 }
 
 export interface HistoryEntry {

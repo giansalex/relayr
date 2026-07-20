@@ -6,9 +6,21 @@ interface RelayModalProps {
   signing: boolean
   onClose: () => void
   onSign: () => void
+  msgType?: string
+  gasEstimate?: string
+  /** extra context line, e.g. the direction flip for MsgTimeout */
+  note?: string
 }
 
-export function RelayModal({ packet, signing, onClose, onSign }: RelayModalProps) {
+export function RelayModal({
+  packet,
+  signing,
+  onClose,
+  onSign,
+  msgType,
+  gasEstimate,
+  note,
+}: RelayModalProps) {
   return (
     <div className="modal-overlay">
       <div className="modal">
@@ -55,12 +67,18 @@ export function RelayModal({ packet, signing, onClose, onSign }: RelayModalProps
           </div>
           <div className="kv">
             <span className="k">MSG TYPE</span>
-            <span>ibc.core.channel.v1.MsgRecvPacket</span>
+            <span>{msgType ?? 'ibc.core.channel.v1.MsgRecvPacket'}</span>
           </div>
           <div className="kv kv-gas">
             <span className="k">EST. GAS FEE</span>
-            <span style={{ color: '#E5B84B' }}>~0.0042 ATOM ($0.019)</span>
+            <span style={{ color: '#E5B84B' }}>{gasEstimate ?? '—'}</span>
           </div>
+          {note && (
+            <div className="kv">
+              <span className="k">NOTE</span>
+              <span style={{ color: '#E5B84B' }}>{note}</span>
+            </div>
+          )}
         </div>
         <div className="modal-foot">
           <button className="btn-cancel" onClick={onClose}>

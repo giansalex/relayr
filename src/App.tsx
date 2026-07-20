@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { INITIAL_HISTORY, INITIAL_PACKETS, chainName, channelFor } from './data'
-import type { HistoryEntry, Packet, Stat, StatusFilter, Toast } from './types'
+import { useState } from 'react'
+import { ALL_DIRECTIONS } from './config/channels'
+import { chainName, channelFor } from './data'
+import type { Packet, Stat, StatusFilter } from './types'
 import { TopNav } from './components/TopNav'
 import { RouteSelector } from './components/RouteSelector'
 import { StatsRow } from './components/StatsRow'
@@ -8,85 +9,69 @@ import { PendingTransfers } from './components/PendingTransfers'
 import { RelayHistory } from './components/RelayHistory'
 import { RelayModal } from './components/RelayModal'
 import { Toasts } from './components/Toasts'
+import { useChainInfo } from './hooks/useChainInfo'
+import { useKeplrEvents } from './hooks/useKeplrEvents'
+import { useAwaitingAckCount, usePendingPackets } from './hooks/usePendingPackets'
+import { useRelayMutation } from './hooks/useRelayMutation'
+import { classifyPacket, estimateFeeDisplay, toDisplayPacket } from './lib/adapters'
+import { RelayError } from './lib/errors'
+import { formatClock, truncAddress, truncHash } from './lib/format'
+import type { PendingPacket } from './lib/packets'
+import type { RelayKind } from './lib/relay'
+import { useHistoryStore } from './stores/historyStore'
+import { pushToast, useToastStore } from './stores/toastStore'
+import { useWalletStore } from './stores/walletStore'
 
 export interface AppProps {
-  /** demo: start with the wallet already connected */
-  startConnected?: boolean
   /** demo: force the pending-transfers empty state */
   showEmptyState?: boolean
   /** CRT scanline overlay texture */
   scanlines?: boolean
 }
 
-const TOAST_DURATION = 4200
-const HEX = '0123456789ABCDEF'
-
-function randomHash(): string {
-  const pick = (n: number) =>
-    Array.from({ length: n }, () => HEX[Math.floor(Math.random() * 16)]).join('')
-  return `${pick(6)}…${pick(4)}`
+interface PacketEntry {
+  display: Packet
+  domain: PendingPacket
+  relayKind: RelayKind
 }
 
-export default function App({ startConnected = false, showEmptyState = false, scanlines = true }: AppProps) {
-  const [loading, setLoading] = useState(true)
-  const [connected, setConnected] = useState(startConnected)
-  const [connecting, setConnecting] = useState(false)
+const DAY_MS = 86_400_000
+
+export default function App({ showEmptyState = false, scanlines = true }: AppProps) {
   const [src, setSrc] = useState('cosmoshub-4')
   const [dst, setDst] = useState('osmosis-1')
   const [routeOn, setRouteOn] = useState(false)
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [search, setSearch] = useState('')
   const [historyOpen, setHistoryOpen] = useState(true)
-  const [modal, setModal] = useState<Packet | null>(null)
-  const [signing, setSigning] = useState(false)
-  const [toasts, setToasts] = useState<Toast[]>([])
-  const [relayedSession, setRelayedSession] = useState(0)
-  const [packets, setPackets] = useState<Packet[]>(INITIAL_PACKETS)
-  const [history, setHistory] = useState<HistoryEntry[]>(INITIAL_HISTORY)
+  const [modal, setModal] = useState<PacketEntry | null>(null)
 
-  const toastIdRef = useRef(0)
-  const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
+  useKeplrEvents()
+  const walletStatus = useWalletStore((s) => s.status)
+  const addresses = useWalletStore((s) => s.addresses)
+  const connect = useWalletStore((s) => s.connect)
+  const disconnect = useWalletStore((s) => s.disconnect)
+  const toasts = useToastStore((s) => s.toasts)
+  const historyEntries = useHistoryStore((s) => s.entries)
+  const { packets: domainPackets, isLoading } = usePendingPackets()
+  const { chains, blocks } = useChainInfo()
+  const awaitingAcks = useAwaitingAckCount()
+  const relay = useRelayMutation()
 
-  const schedule = useCallback((fn: () => void, ms: number) => {
-    const timers = timersRef.current
-    const id = setTimeout(() => {
-      timers.delete(id)
-      fn()
-    }, ms)
-    timers.add(id)
-  }, [])
+  const connected = walletStatus === 'connected'
+  const nowMs = Date.now()
 
-  useEffect(() => {
-    const timers = timersRef.current
-    return () => timers.forEach(clearTimeout)
-  }, [])
-
-  useEffect(() => {
-    schedule(() => setLoading(false), 1100)
-  }, [schedule])
-
-  const pushToast = useCallback(
-    (toast: Omit<Toast, 'id'>) => {
-      const id = ++toastIdRef.current
-      setToasts((ts) => [...ts, { ...toast, id }])
-      schedule(() => setToasts((ts) => ts.filter((t) => t.id !== id)), TOAST_DURATION)
-    },
-    [schedule],
-  )
+  const entries: PacketEntry[] = domainPackets.map((p) => {
+    const { status, relayKind } = classifyPacket(p, blocks[p.pair.dst], nowMs)
+    return { display: toDisplayPacket(p, status, nowMs), domain: p, relayKind }
+  })
 
   const connectWallet = () => {
-    if (connecting) return
-    setConnecting(true)
-    schedule(() => {
-      setConnecting(false)
-      setConnected(true)
-      pushToast({
-        kind: 'success',
-        icon: '✓',
-        title: 'Keplr connected',
-        detail: 'cosmos1qy3…x8f2 · 3 chains authorized',
-      })
-    }, 1000)
+    if (walletStatus === 'not-installed') {
+      window.open('https://www.keplr.app/download', '_blank', 'noopener')
+      return
+    }
+    void connect()
   }
 
   const openRelay = (packet: Packet) => {
@@ -99,90 +84,91 @@ export default function App({ startConnected = false, showEmptyState = false, sc
       })
       return
     }
-    setSigning(false)
-    setModal(packet)
+    const entry = entries.find((e) => e.display.key === packet.key)
+    if (entry) setModal(entry)
   }
 
   const closeModal = () => {
-    if (!signing) setModal(null)
+    if (!relay.isPending) setModal(null)
   }
 
   const signRelay = () => {
-    const packet = modal
-    if (!packet || signing) return
-    setSigning(true)
-    schedule(() => {
-      setSigning(false)
-      setModal(null)
-      if (packet.fails) {
-        pushToast({
-          kind: 'error',
-          icon: '✕',
-          title: 'Relay failed',
-          detail: `seq #${packet.seq} · out of gas: insufficient fee`,
-        })
-      } else {
-        setRelayedSession((n) => n + 1)
-        setPackets((ps) => ps.filter((p) => p.seq !== packet.seq))
-        setHistory((hs) => [
-          {
-            hash: randomHash(),
-            seq: packet.seq,
-            route: `${chainName(packet.src)} → ${chainName(packet.dst)}`,
-            amount: `${packet.amount} ${packet.denom}`,
-            gas: '0.0042 ATOM',
-            time: 'just now',
-            link: 'https://www.mintscan.io/cosmos',
-          },
-          ...hs,
-        ])
-        pushToast({
-          kind: 'success',
-          icon: '✓',
-          title: 'Packet relayed',
-          detail: `seq #${packet.seq} · MsgRecvPacket confirmed in block`,
-        })
-      }
-    }, 1800)
+    if (!modal || relay.isPending) return
+    relay.mutate(
+      { packet: modal.domain, kind: modal.relayKind },
+      {
+        onSuccess: () => setModal(null),
+        onError: (err) => {
+          // keep the modal open only when the user cancelled in Keplr
+          if (!(err instanceof RelayError && err.code === 'user-rejected')) setModal(null)
+        },
+      },
+    )
   }
 
-  const filtered = useMemo(() => {
-    if (showEmptyState) return []
-    const q = search.trim().toLowerCase()
-    return packets.filter(
-      (p) =>
-        (statusFilter === 'all' || p.status === statusFilter) &&
-        (!routeOn || (p.src === src && p.dst === dst)) &&
-        (!q ||
-          p.seq.includes(q) ||
-          p.sender.toLowerCase().includes(q) ||
-          p.receiver.toLowerCase().includes(q) ||
-          p.denom.toLowerCase().includes(q)),
-    )
-  }, [packets, statusFilter, routeOn, src, dst, search, showEmptyState])
+  const q = search.trim().toLowerCase()
+  const filtered = showEmptyState
+    ? []
+    : entries
+        .map((e) => e.display)
+        .filter(
+          (p) =>
+            (statusFilter === 'all' || p.status === statusFilter) &&
+            (!routeOn || (p.src === src && p.dst === dst)) &&
+            (!q ||
+              p.seq.includes(q) ||
+              p.sender.toLowerCase().includes(q) ||
+              p.receiver.toLowerCase().includes(q) ||
+              p.denom.toLowerCase().includes(q)),
+        )
 
-  const stats = useMemo<Stat[]>(() => {
-    const pending = packets.filter((p) => p.status === 'pending').length
-    const stuck = packets.length - pending
-    return [
-      { label: 'PENDING PACKETS', value: String(pending), trend: '+3 /hr', valColor: '#E9E5F2', trendColor: '#E5B84B' },
-      { label: 'RELAYED · 24H', value: (1208 + relayedSession).toLocaleString(), trend: '+12%', valColor: '#E9E5F2', trendColor: '#4BD08B' },
-      { label: 'AVG RELAY TIME', value: '6.4s', trend: '−0.8s', valColor: '#E9E5F2', trendColor: '#4BD08B' },
-      { label: 'STUCK / TIMING OUT', value: String(stuck), trend: '+1 today', valColor: stuck > 0 ? '#F05D5D' : '#E9E5F2', trendColor: '#F05D5D' },
-      { label: 'ACTIVE CHANNELS', value: '9', trend: '— stable', valColor: '#E9E5F2', trendColor: '#6E6588' },
-    ]
-  }, [packets, relayedSession])
+  const pendingCount = entries.filter((e) => e.display.status === 'pending').length
+  const stuckCount = entries.length - pendingCount
+  const relayed24h = historyEntries.filter((e) => e.timeMs > nowMs - DAY_MS).length
+  const measured = historyEntries.filter((e) => e.durationMs > 0)
+  const avgRelay = measured.length
+    ? `${(measured.reduce((sum, e) => sum + e.durationMs, 0) / measured.length / 1000).toFixed(1)}s`
+    : '—'
+
+  const stats: Stat[] = [
+    { label: 'PENDING PACKETS', value: String(pendingCount), trend: 'live · 15s poll', valColor: '#E9E5F2', trendColor: '#E5B84B' },
+    { label: 'RELAYED · 24H', value: relayed24h.toLocaleString(), trend: 'via this wallet', valColor: '#E9E5F2', trendColor: '#4BD08B' },
+    { label: 'AVG RELAY TIME', value: avgRelay, trend: measured.length ? `${measured.length} measured` : 'no relays yet', valColor: '#E9E5F2', trendColor: '#4BD08B' },
+    { label: 'STUCK / TIMING OUT', value: String(stuckCount), trend: stuckCount > 0 ? 'action needed' : 'channels clear', valColor: stuckCount > 0 ? '#F05D5D' : '#E9E5F2', trendColor: stuckCount > 0 ? '#F05D5D' : '#6E6588' },
+    { label: 'ACTIVE CHANNELS', value: String(ALL_DIRECTIONS.length), trend: awaitingAcks !== undefined ? `${awaitingAcks} awaiting ack` : '— stable', valColor: '#E9E5F2', trendColor: '#6E6588' },
+  ]
+
+  const history = historyEntries.map((e) => ({
+    hash: truncHash(e.hash),
+    seq: e.sequence,
+    route: e.route,
+    amount: e.amount,
+    gas: e.gasFee,
+    time: formatClock(e.timeMs),
+    link: e.link,
+  }))
 
   const routeLabel = `${chainName(src)} → ${chainName(dst)} · ${channelFor(src, dst) ?? 'no channel'}`
+  const walletAddress = addresses[src] ?? Object.values(addresses)[0]
+  const hubHeight = blocks['cosmoshub-4']?.height
 
   return (
     <div className="app">
       {scanlines && <div className="scanlines" />}
-      <TopNav connected={connected} connecting={connecting} onConnect={connectWallet} />
+      <TopNav
+        connected={connected}
+        connecting={walletStatus === 'connecting'}
+        installNeeded={walletStatus === 'not-installed'}
+        address={walletAddress ? truncAddress(walletAddress) : undefined}
+        blockHeight={hubHeight?.toLocaleString()}
+        onConnect={connectWallet}
+        onDisconnect={disconnect}
+      />
       <div className="main">
         <RouteSelector
           src={src}
           dst={dst}
+          chains={chains}
           onSrcChange={(id) => {
             setSrc(id)
             setRouteOn(true)
@@ -194,7 +180,7 @@ export default function App({ startConnected = false, showEmptyState = false, sc
         />
         <StatsRow stats={stats} />
         <PendingTransfers
-          loading={loading}
+          loading={isLoading && !showEmptyState}
           packets={filtered}
           routeOn={routeOn}
           routeLabel={routeLabel}
@@ -207,7 +193,27 @@ export default function App({ startConnected = false, showEmptyState = false, sc
         />
         <RelayHistory open={historyOpen} onToggle={() => setHistoryOpen((o) => !o)} history={history} />
       </div>
-      {modal && <RelayModal packet={modal} signing={signing} onClose={closeModal} onSign={signRelay} />}
+      {modal && (
+        <RelayModal
+          packet={modal.display}
+          signing={relay.isPending}
+          onClose={closeModal}
+          onSign={signRelay}
+          msgType={
+            modal.relayKind === 'timeout'
+              ? 'ibc.core.channel.v1.MsgTimeout'
+              : 'ibc.core.channel.v1.MsgRecvPacket'
+          }
+          gasEstimate={estimateFeeDisplay(
+            modal.relayKind === 'timeout' ? modal.domain.pair.src : modal.domain.pair.dst,
+          )}
+          note={
+            modal.relayKind === 'timeout'
+              ? `timeout expired — broadcasts on ${chainName(modal.domain.pair.src)} and refunds the sender`
+              : undefined
+          }
+        />
+      )}
       <Toasts toasts={toasts} />
     </div>
   )
