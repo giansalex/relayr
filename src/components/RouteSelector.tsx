@@ -19,10 +19,12 @@ interface ChainPickerProps {
   label: string
   value: string
   chains: Chain[]
+  /** chain selected on the opposite side — hidden here so src and dst can never match */
+  exclude: string
   onChange: (id: string) => void
 }
 
-function ChainPicker({ label, value, chains, onChange }: ChainPickerProps) {
+function ChainPicker({ label, value, chains, exclude, onChange }: ChainPickerProps) {
   const chain = chains.find((c) => c.id === value) ?? chains[0]
   const handleChange = (e: ChangeEvent<HTMLSelectElement>) => onChange(e.target.value)
   return (
@@ -33,11 +35,13 @@ function ChainPicker({ label, value, chains, onChange }: ChainPickerProps) {
       <div className="chain-field">
         <label className="field-label">{label}</label>
         <select className="select" value={value} onChange={handleChange}>
-          {chains.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name} · {c.id}
-            </option>
-          ))}
+          {chains
+            .filter((c) => c.id !== exclude)
+            .map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} · {c.id}
+              </option>
+            ))}
         </select>
       </div>
     </div>
@@ -67,9 +71,9 @@ export function RouteSelector({ src, dst, onSrcChange, onDstChange, chains = CHA
   return (
     <div className="route-row">
       <div className="panel route-card">
-        <ChainPicker label="SOURCE CHAIN" value={src} chains={chains} onChange={onSrcChange} />
+        <ChainPicker label="SOURCE CHAIN" value={src} chains={chains} exclude={dst} onChange={onSrcChange} />
         <span className="route-arrow">→</span>
-        <ChainPicker label="DESTINATION CHAIN" value={dst} chains={chains} onChange={onDstChange} />
+        <ChainPicker label="DESTINATION CHAIN" value={dst} chains={chains} exclude={src} onChange={onDstChange} />
       </div>
       <div className="panel route-info">
         <div className="info-row">

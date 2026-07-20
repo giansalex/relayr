@@ -6,9 +6,7 @@ import { OrbitLogo } from './OrbitLogo'
 interface PendingTransfersProps {
   loading: boolean
   packets: Packet[]
-  routeOn: boolean
   routeLabel: string
-  onClearRoute: () => void
   search: string
   onSearchChange: (value: string) => void
   statusFilter: StatusFilter
@@ -84,9 +82,7 @@ function PacketRow({ packet, onRelay }: { packet: Packet; onRelay: (p: Packet) =
 export function PendingTransfers({
   loading,
   packets,
-  routeOn,
   routeLabel,
-  onClearRoute,
   search,
   onSearchChange,
   statusFilter,
@@ -101,14 +97,7 @@ export function PendingTransfers({
       <div className="panel-toolbar">
         <span className="section-title">PENDING TRANSFERS</span>
         <span className="count-pill">{packets.length} SHOWN</span>
-        {routeOn && (
-          <span className="route-chip">
-            {routeLabel}
-            <button className="route-chip-x" onClick={onClearRoute} aria-label="Clear route filter">
-              ✕
-            </button>
-          </span>
-        )}
+        <span className="route-chip">{routeLabel}</span>
         <div className="spacer" />
         <input
           className="search-input"

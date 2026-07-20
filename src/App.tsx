@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ALL_DIRECTIONS } from './config/channels'
+import { ALL_DIRECTIONS, channelBetween } from './config/channels'
 import { chainName, channelFor } from './data'
 import type { Packet, Stat, StatusFilter } from './types'
 import { TopNav } from './components/TopNav'
@@ -40,7 +40,6 @@ const DAY_MS = 86_400_000
 export default function App({ showEmptyState = false, scanlines = true }: AppProps) {
   const [src, setSrc] = useState('cosmoshub-4')
   const [dst, setDst] = useState('osmosis-1')
-  const [routeOn, setRouteOn] = useState(false)
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [search, setSearch] = useState('')
   const [historyOpen, setHistoryOpen] = useState(true)
@@ -53,9 +52,10 @@ export default function App({ showEmptyState = false, scanlines = true }: AppPro
   const disconnect = useWalletStore((s) => s.disconnect)
   const toasts = useToastStore((s) => s.toasts)
   const historyEntries = useHistoryStore((s) => s.entries)
-  const { packets: domainPackets, isLoading } = usePendingPackets()
+  const pair = channelBetween(src, dst)
+  const { packets: domainPackets, isLoading } = usePendingPackets(pair)
   const { chains, blocks } = useChainInfo()
-  const awaitingAcks = useAwaitingAckCount()
+  const awaitingAcks = useAwaitingAckCount(pair)
   const relay = useRelayMutation()
 
   const connected = walletStatus === 'connected'
@@ -114,7 +114,6 @@ export default function App({ showEmptyState = false, scanlines = true }: AppPro
         .filter(
           (p) =>
             (statusFilter === 'all' || p.status === statusFilter) &&
-            (!routeOn || (p.src === src && p.dst === dst)) &&
             (!q ||
               p.seq.includes(q) ||
               p.sender.toLowerCase().includes(q) ||
@@ -171,20 +170,18 @@ export default function App({ showEmptyState = false, scanlines = true }: AppPro
           chains={chains}
           onSrcChange={(id) => {
             setSrc(id)
-            setRouteOn(true)
+            if (id === dst) setDst(src)
           }}
           onDstChange={(id) => {
             setDst(id)
-            setRouteOn(true)
+            if (id === src) setSrc(dst)
           }}
         />
         <StatsRow stats={stats} />
         <PendingTransfers
           loading={isLoading && !showEmptyState}
           packets={filtered}
-          routeOn={routeOn}
           routeLabel={routeLabel}
-          onClearRoute={() => setRouteOn(false)}
           search={search}
           onSearchChange={setSearch}
           statusFilter={statusFilter}
