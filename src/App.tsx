@@ -23,8 +23,6 @@ import { pushToast, useToastStore } from './stores/toastStore'
 import { useWalletStore } from './stores/walletStore'
 
 export interface AppProps {
-  /** demo: force the pending-transfers empty state */
-  showEmptyState?: boolean
   /** CRT scanline overlay texture */
   scanlines?: boolean
 }
@@ -37,7 +35,7 @@ interface PacketEntry {
 
 const DAY_MS = 86_400_000
 
-export default function App({ showEmptyState = false, scanlines = true }: AppProps) {
+export default function App({ scanlines = true }: AppProps) {
   const [src, setSrc] = useState('cosmoshub-4')
   const [dst, setDst] = useState('osmosis-1')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
@@ -107,19 +105,17 @@ export default function App({ showEmptyState = false, scanlines = true }: AppPro
   }
 
   const q = search.trim().toLowerCase()
-  const filtered = showEmptyState
-    ? []
-    : entries
-        .map((e) => e.display)
-        .filter(
-          (p) =>
-            (statusFilter === 'all' || p.status === statusFilter) &&
-            (!q ||
-              p.seq.includes(q) ||
-              p.sender.toLowerCase().includes(q) ||
-              p.receiver.toLowerCase().includes(q) ||
-              p.denom.toLowerCase().includes(q)),
-        )
+  const filtered = entries
+    .map((e) => e.display)
+    .filter(
+      (p) =>
+        (statusFilter === 'all' || p.status === statusFilter) &&
+        (!q ||
+          p.seq.includes(q) ||
+          p.sender.toLowerCase().includes(q) ||
+          p.receiver.toLowerCase().includes(q) ||
+          p.denom.toLowerCase().includes(q)),
+    )
 
   const pendingCount = entries.filter((e) => e.display.status === 'pending').length
   const stuckCount = entries.length - pendingCount
@@ -179,7 +175,7 @@ export default function App({ showEmptyState = false, scanlines = true }: AppPro
         />
         <StatsRow stats={stats} />
         <PendingTransfers
-          loading={isLoading && !showEmptyState}
+          loading={isLoading}
           packets={filtered}
           routeLabel={routeLabel}
           search={search}
