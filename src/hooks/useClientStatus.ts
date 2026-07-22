@@ -27,8 +27,8 @@ export function useClientStatus(pair: ChannelPair | undefined): ClientStatus {
       // keyed by the physical client (host + channel) so both route directions share the cache
       queryKey: ['clientStatus', s.host, s.channel],
       queryFn: () => fetchClientInfo(s.host, s.channel),
-      refetchInterval: 30_000,
-      staleTime: 15_000,
+      refetchInterval: 600_000,
+      staleTime: 150_000,
     })),
   })
 
