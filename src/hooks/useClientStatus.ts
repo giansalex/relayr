@@ -5,6 +5,8 @@ import { fetchClientInfo } from '../lib/clientstate'
 export interface ClientSideStatus {
   /** 'Active' | 'Expired' | 'Frozen' | 'Unknown' (LCD error); undefined while loading */
   status: string | undefined
+  /** e.g. '07-tendermint-259'; undefined until resolved */
+  clientId: string | undefined
 }
 
 export interface ClientStatus {
@@ -34,6 +36,7 @@ export function useClientStatus(pair: ChannelPair | undefined): ClientStatus {
 
   const side = (i: number): ClientSideStatus => ({
     status: results[i]?.data?.status ?? (results[i]?.isError ? 'Unknown' : undefined),
+    clientId: results[i]?.data?.clientId,
   })
   return { src: side(0), dst: side(1) }
 }

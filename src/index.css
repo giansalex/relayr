@@ -356,6 +356,11 @@ select:focus {
 .info-row .info-value {
   color: var(--accent-softer);
 }
+.info-row .client-id {
+  color: var(--accent-soft);
+  letter-spacing: 0;
+  font-size: smaller;
+}
 .rpc-status {
   display: flex;
   align-items: center;

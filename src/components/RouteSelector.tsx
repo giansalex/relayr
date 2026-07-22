@@ -110,13 +110,17 @@ function RpcRow({ label, chain }: RpcRowProps) {
 interface ClientRowProps {
   label: string
   status: string | undefined
+  clientId: string | undefined
 }
 
-function ClientRow({ label, status }: ClientRowProps) {
+function ClientRow({ label, status, clientId }: ClientRowProps) {
   const color = clientColor(status)
   return (
     <div className="info-row">
-      <span className="info-label">{label}</span>
+      <span className="info-label">
+        {label}
+        {clientId && <span className="client-id"> ({clientId})</span>}
+      </span>
       <span className="rpc-status" style={{ color }}>
         <span className="rpc-dot" style={{ background: color }} />
         {(status ?? '…').toUpperCase()}
@@ -183,8 +187,8 @@ export function RouteSelector({ src, dst, onSrcChange, onDstChange, chains = CHA
         </div>
         {pair && (
           <>
-            <ClientRow label="SRC CLIENT" status={clientStatus.src.status} />
-            <ClientRow label="DST CLIENT" status={clientStatus.dst.status} />
+            <ClientRow label="SRC CLIENT" status={clientStatus.src.status} clientId={clientStatus.src.clientId} />
+            <ClientRow label="DST CLIENT" status={clientStatus.dst.status} clientId={clientStatus.dst.clientId} />
           </>
         )}
         <RpcRow label="SRC RPC" chain={byId(src)} />
