@@ -39,6 +39,7 @@ export default function App({ scanlines = true }: AppProps) {
   const [src, setSrc] = useState('cosmoshub-4')
   const [dst, setDst] = useState('osmosis-1')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [mineOnly, setMineOnly] = useState(true)
   const [search, setSearch] = useState('')
   const [historyOpen, setHistoryOpen] = useState(true)
   const [modal, setModal] = useState<PacketEntry | null>(null)
@@ -104,8 +105,15 @@ export default function App({ scanlines = true }: AppProps) {
     )
   }
 
+  // display addresses are truncated, so match against the full domain addresses
+  const mine = (e: PacketEntry) =>
+    e.domain.transfer !== null &&
+    (e.domain.transfer.sender === addresses[e.domain.pair.src] ||
+      e.domain.transfer.receiver === addresses[e.domain.pair.dst])
+
   const q = search.trim().toLowerCase()
   const filtered = entries
+    .filter((e) => !mineOnly || !connected || mine(e))
     .map((e) => e.display)
     .filter(
       (p) =>
@@ -164,6 +172,7 @@ export default function App({ scanlines = true }: AppProps) {
           src={src}
           dst={dst}
           chains={chains}
+          pair={pair}
           onSrcChange={(id) => {
             setSrc(id)
             if (id === dst) setDst(src)
@@ -182,6 +191,9 @@ export default function App({ scanlines = true }: AppProps) {
           onSearchChange={setSearch}
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
+          mineOnly={mineOnly}
+          onMineOnlyChange={setMineOnly}
+          mineDisabled={!connected}
           onRelay={openRelay}
         />
         <RelayHistory open={historyOpen} onToggle={() => setHistoryOpen((o) => !o)} history={history} />

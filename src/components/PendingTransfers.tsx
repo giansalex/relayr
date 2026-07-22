@@ -11,6 +11,10 @@ interface PendingTransfersProps {
   onSearchChange: (value: string) => void
   statusFilter: StatusFilter
   onStatusFilterChange: (value: StatusFilter) => void
+  mineOnly: boolean
+  onMineOnlyChange: (value: boolean) => void
+  /** no wallet connected — the filter can't apply, so the toggle is inert */
+  mineDisabled: boolean
   onRelay: (packet: Packet) => void
 }
 
@@ -87,6 +91,9 @@ export function PendingTransfers({
   onSearchChange,
   statusFilter,
   onStatusFilterChange,
+  mineOnly,
+  onMineOnlyChange,
+  mineDisabled,
   onRelay,
 }: PendingTransfersProps) {
   const handleFilter = (e: ChangeEvent<HTMLSelectElement>) =>
@@ -105,6 +112,18 @@ export function PendingTransfers({
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="search seq / address / denom"
         />
+        <button
+          className={`filter-toggle${mineOnly && !mineDisabled ? ' active' : ''}`}
+          onClick={() => onMineOnlyChange(!mineOnly)}
+          disabled={mineDisabled}
+          title={
+            mineDisabled
+              ? 'connect Keplr to filter by your wallet'
+              : 'show only transfers sent or received by your wallet'
+          }
+        >
+          MY WALLET
+        </button>
         <select className="filter-select" value={statusFilter} onChange={handleFilter}>
           <option value="all">ALL STATUS</option>
           <option value="pending">PENDING</option>

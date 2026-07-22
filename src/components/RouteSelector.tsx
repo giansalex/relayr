@@ -1,5 +1,9 @@
 import type { ChangeEvent } from 'react'
-import { CHAINS, channelFor } from '../data'
+import { CHAINS, chainName, channelFor } from '../data'
+import type { ChannelPair } from '../config/channels'
+import { useClientStatus } from '../hooks/useClientStatus'
+import { useUpdateClientMutation } from '../hooks/useUpdateClientMutation'
+import { useWalletStore } from '../stores/walletStore'
 import type { Chain } from '../types'
 
 interface RouteSelectorProps {
@@ -9,10 +13,18 @@ interface RouteSelectorProps {
   onDstChange: (id: string) => void
   /** display chains with live RPC health; falls back to the static list */
   chains?: Chain[]
+  /** the selected route's channel pair; undefined when there is no direct channel */
+  pair?: ChannelPair
 }
 
 function rpcColor(chain: Chain): string {
   return chain.rpc === 'healthy' ? '#4BD08B' : '#E5B84B'
+}
+
+function clientColor(status: string | undefined): string {
+  if (status === 'Active') return '#4BD08B'
+  if (status === 'Expired' || status === 'Frozen') return '#F05D5D'
+  return '#E5B84B'
 }
 
 interface ChainPickerProps {
@@ -22,9 +34,23 @@ interface ChainPickerProps {
   /** chain selected on the opposite side — hidden here so src and dst can never match */
   exclude: string
   onChange: (id: string) => void
+  updating: boolean
+  updateDisabled: boolean
+  updateTitle: string
+  onUpdateClient: () => void
 }
 
-function ChainPicker({ label, value, chains, exclude, onChange }: ChainPickerProps) {
+function ChainPicker({
+  label,
+  value,
+  chains,
+  exclude,
+  onChange,
+  updating,
+  updateDisabled,
+  updateTitle,
+  onUpdateClient,
+}: ChainPickerProps) {
   const chain = chains.find((c) => c.id === value) ?? chains[0]
   const handleChange = (e: ChangeEvent<HTMLSelectElement>) => onChange(e.target.value)
   return (
@@ -44,6 +70,21 @@ function ChainPicker({ label, value, chains, exclude, onChange }: ChainPickerPro
             ))}
         </select>
       </div>
+      <button
+        className="btn-update-client"
+        title={updateTitle}
+        disabled={updateDisabled}
+        onClick={onUpdateClient}
+      >
+        {updating ? (
+          <svg width="13" height="13" viewBox="0 0 32 32" className="spinner">
+            <circle cx="16" cy="16" r="2.6" fill="currentColor" />
+            <ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="currentColor" strokeWidth="2" />
+          </svg>
+        ) : (
+          '↻'
+        )}
+      </button>
     </div>
   )
 }
@@ -66,20 +107,86 @@ function RpcRow({ label, chain }: RpcRowProps) {
   )
 }
 
-export function RouteSelector({ src, dst, onSrcChange, onDstChange, chains = CHAINS }: RouteSelectorProps) {
+interface ClientRowProps {
+  label: string
+  status: string | undefined
+}
+
+function ClientRow({ label, status }: ClientRowProps) {
+  const color = clientColor(status)
+  return (
+    <div className="info-row">
+      <span className="info-label">{label}</span>
+      <span className="rpc-status" style={{ color }}>
+        <span className="rpc-dot" style={{ background: color }} />
+        {(status ?? '…').toUpperCase()}
+      </span>
+    </div>
+  )
+}
+
+export function RouteSelector({ src, dst, onSrcChange, onDstChange, chains = CHAINS, pair }: RouteSelectorProps) {
   const byId = (id: string) => chains.find((c) => c.id === id) ?? chains[0]
+  const connected = useWalletStore((s) => s.status) === 'connected'
+  const clientStatus = useClientStatus(pair)
+  // one mutation per side so each button has its own pending state
+  const srcUpdate = useUpdateClientMutation()
+  const dstUpdate = useUpdateClientMutation()
+
+  const updateTitle = (host: string, counterparty: string, status: string | undefined): string => {
+    if (!pair) return 'no direct channel'
+    if (!connected) return 'connect Keplr to update the client'
+    if (status === 'Expired' || status === 'Frozen') return 'client expired — needs governance recovery'
+    if (status !== 'Active') return 'client status unknown'
+    return `update the light client of ${chainName(counterparty)} on ${chainName(host)}`
+  }
+  const updateDisabled = (status: string | undefined, pending: boolean) =>
+    !connected || !pair || status !== 'Active' || pending
+
   return (
     <div className="route-row">
       <div className="panel route-card">
-        <ChainPicker label="SOURCE CHAIN" value={src} chains={chains} exclude={dst} onChange={onSrcChange} />
+        <ChainPicker
+          label="SOURCE CHAIN"
+          value={src}
+          chains={chains}
+          exclude={dst}
+          onChange={onSrcChange}
+          updating={srcUpdate.isPending}
+          updateDisabled={updateDisabled(clientStatus.src.status, srcUpdate.isPending)}
+          updateTitle={updateTitle(src, dst, clientStatus.src.status)}
+          onUpdateClient={() => {
+            if (!pair) return
+            srcUpdate.mutate({ hostChainId: pair.src, counterpartyChainId: pair.dst, hostChannelId: pair.srcChannel })
+          }}
+        />
         <span className="route-arrow">→</span>
-        <ChainPicker label="DESTINATION CHAIN" value={dst} chains={chains} exclude={src} onChange={onDstChange} />
+        <ChainPicker
+          label="DESTINATION CHAIN"
+          value={dst}
+          chains={chains}
+          exclude={src}
+          onChange={onDstChange}
+          updating={dstUpdate.isPending}
+          updateDisabled={updateDisabled(clientStatus.dst.status, dstUpdate.isPending)}
+          updateTitle={updateTitle(dst, src, clientStatus.dst.status)}
+          onUpdateClient={() => {
+            if (!pair) return
+            dstUpdate.mutate({ hostChainId: pair.dst, counterpartyChainId: pair.src, hostChannelId: pair.dstChannel })
+          }}
+        />
       </div>
       <div className="panel route-info">
         <div className="info-row">
           <span className="info-label">CHANNEL</span>
           <span className="info-value">{channelFor(src, dst) ?? 'no direct channel'}</span>
         </div>
+        {pair && (
+          <>
+            <ClientRow label="SRC CLIENT" status={clientStatus.src.status} />
+            <ClientRow label="DST CLIENT" status={clientStatus.dst.status} />
+          </>
+        )}
         <RpcRow label="SRC RPC" chain={byId(src)} />
         <RpcRow label="DST RPC" chain={byId(dst)} />
       </div>

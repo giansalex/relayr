@@ -297,6 +297,33 @@ select:focus {
   width: 100%;
 }
 
+.btn-update-client {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  border-radius: 4px;
+  cursor: pointer;
+  background: rgba(94, 18, 160, 0.25);
+  color: var(--accent-softer);
+  border: 1px solid rgba(133, 76, 220, 0.45);
+  /* optically align with the .select box, below the field label */
+  align-self: flex-end;
+  margin-bottom: 3px;
+}
+.btn-update-client:hover:not(:disabled) {
+  background: var(--accent-deep);
+  color: #fff;
+}
+.btn-update-client:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .route-arrow {
   font-family: var(--font-mono);
   font-size: 16px;
@@ -448,6 +475,26 @@ select:focus {
   padding: 7px 9px;
   cursor: pointer;
   width: auto;
+}
+
+.filter-toggle {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  background: var(--field-bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--text-muted);
+  padding: 7px 9px;
+  cursor: pointer;
+}
+.filter-toggle.active {
+  color: var(--accent-soft);
+  background: rgba(94, 18, 160, 0.2);
+  border-color: rgba(133, 76, 220, 0.5);
+}
+.filter-toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .scroll-x {

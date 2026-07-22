@@ -197,3 +197,18 @@ export async function relayTimeout(p: PendingPacket, signerAddress: string): Pro
   })
   return broadcast(p.pair.src, signerAddress, msgs, 'timeout_packet')
 }
+
+/** Manually advance the light client living ON hostChain that tracks the channel's counterparty. */
+export async function relayUpdateClient(
+  hostChainId: string,
+  counterpartyChainId: string,
+  hostChannelId: string,
+  signerAddress: string,
+): Promise<RelaySuccess> {
+  const client = await fetchClientInfo(hostChainId, hostChannelId)
+  // MsgUpdateClient cannot revive an Expired/Frozen client (governance-only) — fail fast
+  requireActive(client)
+  const built = await buildHeader(counterpartyChainId, client.latestHeight)
+  const msg = updateClientMsg(client.clientId, built.header, signerAddress)
+  return broadcast(hostChainId, signerAddress, [msg], 'update_client')
+}
