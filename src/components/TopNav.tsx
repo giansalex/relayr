@@ -25,7 +25,7 @@ export function TopNav({
         <OrbitLogo />
         <div className="brand-text">
           <span className="brand-name">RELAYR</span>
-          <span className="brand-version">IBC RELAYER v0.4.2</span>
+          <span className="brand-version">v0.1.0</span>
         </div>
       </div>
       <div className="spacer" />
