@@ -43,6 +43,17 @@ npm run build    # type-check (tsc -b) and produce a production build
 npm run preview  # serve the production build locally
 ```
 
+### Deploy (GitHub Pages)
+
+Pushes to `master` build the app and publish `dist/` to GitHub Pages via
+`.github/workflows/deploy.yml` (it can also be run manually from the Actions tab).
+
+One-time setup: in **Settings → Pages**, set **Source** to **GitHub Actions**.
+
+The production build uses `/relayr/` as its base path (see `vite.config.ts`), matching
+`https://<user>.github.io/relayr/`. If the repository is renamed or served from a custom
+domain, update `base` accordingly.
+
 ## How it works
 
 1. **Discover** — query packet commitments on the source chain, filter to sequences the destination hasn't received, and reconstruct the original `send_packet` data from tx events.
